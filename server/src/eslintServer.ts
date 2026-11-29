@@ -720,12 +720,12 @@ connection.onCodeAction(async (params) => {
 				const sameFixes: WorkspaceChange = new WorkspaceChange();
 				const sameTextChange = sameFixes.getTextEditChange({ uri, version: documentVersion });
 				same.map(fix => FixableProblem.createTextEdit(textDocument, fix)).forEach(edit => sameTextChange.add(edit));
-				changes.set(CommandIds.applySameFixes, sameFixes);
+				changes.set(`${CommandIds.applySameFixes}:${ruleId}`, sameFixes);
 				result.get(ruleId).fixAll = createCodeAction(
 					`Fix all ${ruleId} problems`,
 					kind,
 					CommandIds.applySameFixes,
-					CommandParams.create(textDocument)
+					CommandParams.create(textDocument, ruleId)
 				);
 			}
 		});
@@ -828,7 +828,7 @@ connection.onExecuteCommand(async (params) => {
 			edits.forEach(edit => textChange.add(edit));
 		}
 	} else {
-		if ([CommandIds.applySingleFix, CommandIds.applyDisableLine, CommandIds.applyDisableFile].indexOf(params.command) !== -1) {
+		if ([CommandIds.applySingleFix, CommandIds.applySameFixes, CommandIds.applyDisableLine, CommandIds.applyDisableFile].indexOf(params.command) !== -1) {
 			workspaceChange = changes.get(`${params.command}:${commandParams.ruleId}`);
 		} else if ([CommandIds.applySuggestion].indexOf(params.command) !== -1) {
 			workspaceChange = changes.get(`${params.command}:${commandParams.ruleId}:${commandParams.sequence}`);
