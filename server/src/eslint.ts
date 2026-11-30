@@ -1328,7 +1328,8 @@ export namespace ESLint {
 		if (result.length === 0) {
 			return result;
 		}
-		return result.endsWith(path.sep)
+		// Keep the separator of a root like `/` or `C:\`. `C:` is not an absolute path.
+		return result.endsWith(path.sep) && path.parse(result).root !== result
 			? result.substring(0, result.length - 1)
 			: result;
 	}
