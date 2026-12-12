@@ -22,6 +22,7 @@ import { pickFolder } from './vscode-utils';
 import { TaskProvider } from './tasks';
 import { ESLintClient } from './client';
 import { Validator } from './validator';
+import { ConfigurationFileWatcher, restartAfterConfigurationChange } from './configurationFileWatcher';
 
 function createDefaultConfiguration(): void {
 	const folders = Workspace.workspaceFolders;
@@ -63,6 +64,7 @@ function createDefaultConfiguration(): void {
 
 let onActivateCommands: Disposable[] | undefined;
 let client: LanguageClient;
+let configurationFileWatcher: ConfigurationFileWatcher | undefined;
 let acknowledgePerformanceStatus: () => void;
 const taskProvider: TaskProvider = new TaskProvider();
 const validator: Validator = new Validator(Workspace);
@@ -139,6 +141,16 @@ function realActivate(context: ExtensionContext): void {
 	}
 
 	[client, acknowledgePerformanceStatus] = ESLintClient.create(context, validator);
+	configurationFileWatcher = new ConfigurationFileWatcher(
+		Workspace,
+		() => restartAfterConfigurationChange(
+			validator,
+			() => Commands.executeCommand('eslint.restart'),
+			() => client.getFeature(DocumentDiagnosticRequest.method).refresh()
+		),
+		(error) => client.error('Restarting ESLint after a configuration file change failed.', error)
+	);
+	context.subscriptions.push(configurationFileWatcher);
 
 	context.subscriptions.push(
 		Commands.registerCommand('eslint.showOutputChannel', async () => {
@@ -187,6 +199,7 @@ function realActivate(context: ExtensionContext): void {
 }
 
 export function deactivate(): Promise<void> {
+	configurationFileWatcher?.dispose();
 	if (onActivateCommands !== undefined) {
 		onActivateCommands.forEach(command => command.dispose());
 	}

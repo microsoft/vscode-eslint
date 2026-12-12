@@ -528,6 +528,12 @@ This extension contributes the following variables to the [settings](https://cod
 - `eslint.timeBudget.onValidation` (@since 2.3.5) - controls the time budget that can be used for validation before a warning or an error is shown.
 - `eslint.timeBudget.onFixes` (@since 2.3.5) - controls the time budget that can be used to compute fixes before a warning or an error is shown.
 
+- `eslint.watchFiles`: additional glob patterns for configuration files and their dependencies. Patterns are relative to each workspace folder, and folder settings are supported in multi-root workspaces. Creating, changing, or deleting a matching file automatically restarts the ESLint server after a short delay, so imported CommonJS and ES modules are reloaded as well. The default is `[]`; the existing built-in config-file watchers remain enabled. Avoid patterns that match ordinary source files, since saving those files would restart ESLint too. For a custom flat config that imports files from `eslint-rules/`, for example:
+
+  ```json
+  "eslint.watchFiles": ["eslint.flat-config.js", "eslint-rules/**/*.js"]
+  ```
+
 ## Settings Migration
 
 If the old `eslint.autoFixOnSave` option is set to true ESLint will prompt to convert it to the new `editor.codeActionsOnSave` format. If you want to avoid the migration you can respond in the dialog in the following ways:
