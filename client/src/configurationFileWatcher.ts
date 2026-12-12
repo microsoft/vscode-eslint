@@ -5,7 +5,15 @@
 
 import type { Disposable, FileSystemWatcher, workspace as Workspace } from 'vscode';
 
+import type { Validator } from './validator';
+
 export type WatchWorkspace = Pick<typeof Workspace, 'workspaceFolders' | 'getConfiguration' | 'createFileSystemWatcher' | 'onDidChangeConfiguration' | 'onDidChangeWorkspaceFolders'>;
+
+export async function restartAfterConfigurationChange(validator: Validator, restart: () => PromiseLike<unknown>, refresh: () => void): Promise<void> {
+	validator.clear();
+	await restart();
+	refresh();
+}
 
 export class ConfigurationFileWatcher implements Disposable {
 

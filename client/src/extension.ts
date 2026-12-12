@@ -22,7 +22,7 @@ import { pickFolder } from './vscode-utils';
 import { TaskProvider } from './tasks';
 import { ESLintClient } from './client';
 import { Validator } from './validator';
-import { ConfigurationFileWatcher } from './configurationFileWatcher';
+import { ConfigurationFileWatcher, restartAfterConfigurationChange } from './configurationFileWatcher';
 
 function createDefaultConfiguration(): void {
 	const folders = Workspace.workspaceFolders;
@@ -143,10 +143,11 @@ function realActivate(context: ExtensionContext): void {
 	[client, acknowledgePerformanceStatus] = ESLintClient.create(context, validator);
 	configurationFileWatcher = new ConfigurationFileWatcher(
 		Workspace,
-		async () => {
-			await Commands.executeCommand('eslint.restart');
-			client.getFeature(DocumentDiagnosticRequest.method).refresh();
-		},
+		() => restartAfterConfigurationChange(
+			validator,
+			() => Commands.executeCommand('eslint.restart'),
+			() => client.getFeature(DocumentDiagnosticRequest.method).refresh()
+		),
 		(error) => client.error('Restarting ESLint after a configuration file change failed.', error)
 	);
 	context.subscriptions.push(configurationFileWatcher);

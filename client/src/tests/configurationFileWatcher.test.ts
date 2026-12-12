@@ -5,8 +5,11 @@
 
 import * as assert from 'node:assert';
 import { describe, it } from 'node:test';
-import type { FileSystemWatcher, GlobPattern, Uri, WorkspaceFolder } from 'vscode';
-import { ConfigurationFileWatcher, WatchWorkspace } from '../configurationFileWatcher';
+import type { FileSystemWatcher, GlobPattern, TextDocument, Uri, WorkspaceFolder } from 'vscode';
+import { ConfigurationFileWatcher, restartAfterConfigurationChange, WatchWorkspace } from '../configurationFileWatcher';
+
+import { Validate } from '../shared/settings';
+import { Validator } from '../validator';
 
 function event<T>() {
 	const listeners = new Set<(value: T) => unknown>();
@@ -85,6 +88,38 @@ void describe('Additional configuration file watchers', () => {
 		context.mock.timers.tick(1);
 		assert.strictEqual(restarts, 1);
 		await Promise.resolve();
+	});
+
+	void it('re-probes failed open documents before restarting and refreshing diagnostics', async (context) => {
+		context.mock.timers.enable({ apis: ['setTimeout'] });
+		const test = createWorkspace({ global: ['rules.mjs'] });
+		const validator = new Validator({
+			workspaceFolders: undefined,
+			getWorkspaceFolder: () => undefined,
+			getConfiguration: () => ({
+				get: (key: string, fallback: unknown) => key === 'probe' ? ['javascript'] : fallback
+			}) as ReturnType<WatchWorkspace['getConfiguration']>
+		});
+		const document = { languageId: 'javascript', uri: { scheme: 'file', toString: () => 'file:///sample.js' } } as TextDocument;
+		validator.add(document.uri);
+		assert.strictEqual(validator.check(document), Validate.off);
+
+		const observed: Validate[] = [];
+		let finishRestart!: () => void;
+		const restart = new Promise<void>(resolve => { finishRestart = resolve; });
+		const watcher = new ConfigurationFileWatcher(test.workspace, () => restartAfterConfigurationChange(
+			validator,
+			() => { observed.push(validator.check(document)); return restart; },
+			() => { observed.push(validator.check(document)); }
+		), (error) => { throw error; });
+		context.after(() => watcher.dispose());
+
+		test.watchers[0].change.fire({} as Uri);
+		context.mock.timers.tick(250);
+		assert.deepStrictEqual(observed, [Validate.probe]);
+		finishRestart();
+		await restart;
+		assert.deepStrictEqual(observed, [Validate.probe, Validate.probe]);
 	});
 
 	void it('serializes restarts and keeps changes received during a restart', async (context) => {
