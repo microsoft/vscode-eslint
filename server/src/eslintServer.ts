@@ -28,6 +28,7 @@ import {
 import { getFileSystemPath, getUri, isUNC } from './paths';
 import { stringDiff } from './diff';
 import LanguageDefaults from './languageDefaults';
+import { isInsideFencedCodeBlock } from './fencedCodeBlock';
 
 // The connection to use. Code action requests get removed from the queue if
 // canceled.
@@ -494,9 +495,24 @@ connection.onCodeAction(async (params) => {
 		return value.replace(/[|{}\\()[\]^$+*?.]/g, '\\$&');
 	}
 
+	/**
+	 * Returns the language whose comment syntax a disable comment on the given (1-based) line
+	 * must use. Problems inside a fenced code block of a markdown file come from the markdown
+	 * processor, which lints the block as code (in practice JavaScript or TypeScript), so they
+	 * need JavaScript comments. The block's own language is not taken into account, which matches
+	 * the behavior before markdown had its own comment defaults.
+	 */
+	function getCommentLanguageId(textDocument: TextDocument, line: number): string {
+		if (textDocument.languageId === 'markdown' && isInsideFencedCodeBlock(textDocument.getText().split(/\r\n|\r|\n/), line - 1)) {
+			return 'javascript';
+		}
+		return textDocument.languageId;
+	}
+
 	function createDisableLineTextEdit(textDocument: TextDocument, editInfo: Problem, indentationText: string): TextEdit {
-		const lineComment = LanguageDefaults.getLineComment(textDocument.languageId);
-		const blockComment = LanguageDefaults.getBlockComment(textDocument.languageId);
+		const commentLanguageId = getCommentLanguageId(textDocument, editInfo.line);
+		const lineComment = LanguageDefaults.getLineComment(commentLanguageId);
+		const blockComment = LanguageDefaults.getBlockComment(commentLanguageId);
 
 		// If the concerned line is not the first line of the file
 		if (editInfo.line - 1 > 0) {
@@ -531,8 +547,9 @@ connection.onCodeAction(async (params) => {
 	}
 
 	function createDisableSameLineTextEdit(textDocument: TextDocument, editInfo: Problem): TextEdit {
-		const lineComment = LanguageDefaults.getLineComment(textDocument.languageId);
-		const blockComment = LanguageDefaults.getBlockComment(textDocument.languageId);
+		const commentLanguageId = getCommentLanguageId(textDocument, editInfo.line);
+		const lineComment = LanguageDefaults.getLineComment(commentLanguageId);
+		const blockComment = LanguageDefaults.getBlockComment(commentLanguageId);
 		const currentLine = textDocument.getText(Range.create(Position.create(editInfo.line - 1, 0), Position.create(editInfo.line - 1, uinteger.MAX_VALUE)));
 		let disableRuleContent: string;
 		let insertionIndex: number;
