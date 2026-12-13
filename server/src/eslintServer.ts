@@ -464,21 +464,22 @@ connection.onCodeAction(async (params) => {
 		return action;
 	}
 
-	function getDisableRuleEditInsertionIndex(line: string, commentTags: string | [string, string]): number {
-		// Line comments have no closing tag, so additional rules are appended at the end of the line.
-		if (typeof commentTags === 'string') {
-			return line.length;
-		}
+	/**
+	 * Returns where an additional rule id goes inside the existing disable comment that starts
+	 * at `commentStart`. Only that comment is searched, so other comments on the same line are
+	 * left untouched. Line comments (and block comments with an empty closing tag, e.g. yaml)
+	 * end at the end of the line.
+	 */
+	function getDisableRuleEditInsertionIndex(line: string, commentStart: number, openingTag: string, closingTag: string = ''): number {
+		const contentStart = commentStart + openingTag.length;
+		const closingIndex = closingTag.length > 0 ? line.indexOf(closingTag, contentStart) : -1;
+		const commentEnd = closingIndex >= 0 ? closingIndex : line.length;
 
-		// commentTags is an array containing the block comment opening and closing tags.
-		// Insert right before the closing tag; searching for the closing tag itself instead
-		// of `--` avoids matching inside an opening `<!--`. Languages with an empty closing
-		// tag (e.g. yaml) append at the end of the line as well.
-		let charIndex = commentTags[1].length > 0 ? line.lastIndexOf(commentTags[1]) : -1;
-		if (charIndex < 0) {
-			return line.length;
-		}
-		while (charIndex > 0 && line[charIndex - 1] === ' ') {
+		// Rule ids must go before an ESLint directive description (`-- reason`), otherwise
+		// they become part of the description. ESLint uses the same separator pattern.
+		const description = /\s-{2,}\s/.exec(line.slice(contentStart, commentEnd));
+		let charIndex = description !== null ? contentStart + description.index : commentEnd;
+		while (charIndex > contentStart && line[charIndex - 1] === ' ') {
 			charIndex--;
 		}
 
@@ -504,14 +505,15 @@ connection.onCodeAction(async (params) => {
 
 			// For consistency, we ignore the settings here and use the comment style from that
 			// specific line.
-			if (lineComment !== undefined && new RegExp(`${escapeStringRegexp(lineComment)} eslint-disable-next-line`).test(prevLine)) {
-				const insertionIndex = getDisableRuleEditInsertionIndex(prevLine, lineComment);
+			const lineDisableStart = lineComment !== undefined ? prevLine.search(new RegExp(`${escapeStringRegexp(lineComment)} eslint-disable-next-line`)) : -1;
+			if (lineComment !== undefined && lineDisableStart >= 0) {
+				const insertionIndex = getDisableRuleEditInsertionIndex(prevLine, lineDisableStart, lineComment);
 				return TextEdit.insert(Position.create(editInfo.line - 2, insertionIndex), `, ${editInfo.ruleId}`);
 			}
 
-			const matchedBlockDisable = new RegExp(`${escapeStringRegexp(blockComment[0])} eslint-disable-next-line`).test(prevLine);
-			if (matchedBlockDisable) {
-				const insertionIndex = getDisableRuleEditInsertionIndex(prevLine, blockComment);
+			const blockDisableStart = prevLine.search(new RegExp(`${escapeStringRegexp(blockComment[0])} eslint-disable-next-line`));
+			if (blockDisableStart >= 0) {
+				const insertionIndex = getDisableRuleEditInsertionIndex(prevLine, blockDisableStart, blockComment[0], blockComment[1]);
 				return TextEdit.insert(Position.create(editInfo.line - 2, insertionIndex), `, ${editInfo.ruleId}`);
 			}
 		}
@@ -537,13 +539,14 @@ connection.onCodeAction(async (params) => {
 
 		// Check if there's already a disabling comment. If so, we ignore the settings here
 		// and use the comment style from that specific line.
-		const matchedBlockDisable = new RegExp(`${escapeStringRegexp(blockComment[0])} eslint-disable-line`).test(currentLine);
-		if (lineComment !== undefined && new RegExp(`${escapeStringRegexp(lineComment)} eslint-disable-line`).test(currentLine)) {
+		const lineDisableStart = lineComment !== undefined ? currentLine.search(new RegExp(`${escapeStringRegexp(lineComment)} eslint-disable-line`)) : -1;
+		const blockDisableStart = currentLine.search(new RegExp(`${escapeStringRegexp(blockComment[0])} eslint-disable-line`));
+		if (lineComment !== undefined && lineDisableStart >= 0) {
 			disableRuleContent = `, ${editInfo.ruleId}`;
-			insertionIndex = getDisableRuleEditInsertionIndex(currentLine, lineComment);
-		} else if (matchedBlockDisable) {
+			insertionIndex = getDisableRuleEditInsertionIndex(currentLine, lineDisableStart, lineComment);
+		} else if (blockDisableStart >= 0) {
 			disableRuleContent = `, ${editInfo.ruleId}`;
-			insertionIndex = getDisableRuleEditInsertionIndex(currentLine, blockComment);
+			insertionIndex = getDisableRuleEditInsertionIndex(currentLine, blockDisableStart, blockComment[0], blockComment[1]);
 		} else {
 			// We're creating a new disabling comment. Use the comment style given in settings,
 			// falling back to a block comment for languages without a line comment (e.g. markdown).
