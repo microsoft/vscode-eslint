@@ -7,8 +7,8 @@
 
 type LanguageConfig = {
 	ext: string;
-	lineComment: string;
-	blockComment: [string, string];
+	lineComment?: string;
+	blockComment?: [string, string];
 };
 
 const languageId2Config: Map<string, LanguageConfig> = new Map([
@@ -17,7 +17,10 @@ const languageId2Config: Map<string, LanguageConfig> = new Map([
 	['typescript', { ext: 'ts', lineComment: '//', blockComment: ['/*', '*/'] } ],
 	['typescriptreact', { ext: 'tsx', lineComment: '//', blockComment: ['/*', '*/'] } ],
 	['html', { ext: 'html', lineComment: '//', blockComment: ['<!--', '-->'] }],
+	['json', { ext: 'json' }],
+	['jsonc', { ext: 'jsonc', lineComment: '//', blockComment: ['/*', '*/'] } ],
 	['vue', { ext: 'vue', lineComment: '//', blockComment: ['<!--', '-->'] }],
+	['css', { ext: 'css', blockComment: ['/*', '*/'] } ],
 	['coffeescript', { ext: 'coffee', lineComment: '#', blockComment: ['###', '###'] }],
 	['yaml', { ext: 'yaml', lineComment: '#', blockComment: ['#', ''] }],
 	['graphql', { ext: 'graphql', lineComment: '#', blockComment: ['#', ''] }]
