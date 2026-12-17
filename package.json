@@ -89,6 +89,16 @@
 					"default": null,
 					"markdownDescription": "A path added to `NODE_PATH` when resolving the eslint module."
 				},
+				"eslint.watchFiles": {
+					"scope": "resource",
+					"type": "array",
+					"items": {
+						"type": "string",
+						"minLength": 1
+					},
+					"default": [],
+					"markdownDescription": "Additional glob patterns for ESLint configuration files and their dependencies. Patterns are relative to each workspace folder. Creating, changing, or deleting a matching file restarts the ESLint server to reload imported configuration modules. Avoid broad patterns that also match source files."
+				},
 				"eslint.options": {
 					"scope": "resource",
 					"type": "object",
