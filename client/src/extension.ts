@@ -64,6 +64,7 @@ function createDefaultConfiguration(): void {
 let onActivateCommands: Disposable[] | undefined;
 let client: LanguageClient;
 let acknowledgePerformanceStatus: () => void;
+let clientDisposables: Disposable;
 const taskProvider: TaskProvider = new TaskProvider();
 const validator: Validator = new Validator(Workspace);
 
@@ -138,7 +139,9 @@ function realActivate(context: ExtensionContext): void {
 		onActivateCommands = undefined;
 	}
 
-	[client, acknowledgePerformanceStatus] = ESLintClient.create(context, validator);
+	const outputChannel = Window.createOutputChannel('ESLint', { log: true });
+	context.subscriptions.push(outputChannel);
+	[client, acknowledgePerformanceStatus, clientDisposables] = ESLintClient.create(context, validator, outputChannel);
 
 	context.subscriptions.push(
 		Commands.registerCommand('eslint.showOutputChannel', async () => {
@@ -155,8 +158,13 @@ function realActivate(context: ExtensionContext): void {
 			// If the previous start failed, we need to create a new client to pick up
 			// a potentially updated environment (e.g., PATH changes from direnv).
 			if (client.state === State.StartFailed) {
-				await client.dispose();
-				[client, acknowledgePerformanceStatus] = ESLintClient.create(context, validator);
+				const failedClient = client;
+				await failedClient.dispose().catch(() => undefined);
+				if (client !== failedClient) {
+					return;
+				}
+				clientDisposables.dispose();
+				[client, acknowledgePerformanceStatus, clientDisposables] = ESLintClient.create(context, validator, outputChannel);
 				return client.start().then(() => {
 					client.info('ESLint server restarted.');
 				}).catch((error) => {
