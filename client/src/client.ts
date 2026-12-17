@@ -10,7 +10,7 @@ import * as path from 'path';
 import {
 	workspace as Workspace, window as Window, languages as Languages, Uri, TextDocument, CodeActionContext, Diagnostic,
 	Command, CodeAction, MessageItem, ConfigurationTarget, env as Env, CodeActionKind, WorkspaceConfiguration, NotebookCell, commands,
-	ExtensionContext, LanguageStatusItem, LanguageStatusSeverity, DocumentFilter as VDocumentFilter, OutputChannel, Disposable
+	ExtensionContext, LanguageStatusItem, LanguageStatusSeverity, DocumentFilter as VDocumentFilter, OutputChannel, LogOutputChannel, Disposable
 } from 'vscode';
 
 import {
@@ -123,7 +123,7 @@ export namespace ESLintClient {
 		export const defaultValue: PerformanceStatus = { firstReport: true, validationTime: 0, fixTime: 0, reported: 0, acknowledged: false };
 	}
 
-	export function create(context: ExtensionContext, validator: Validator): [LanguageClient, () => void, Disposable] {
+	export function create(context: ExtensionContext, validator: Validator, outputChannel: LogOutputChannel): [LanguageClient, () => void, Disposable] {
 
 		// Filters for client options
 		const packageJsonFilter: VDocumentFilter = { scheme: 'file', pattern: '**/package.json' };
@@ -132,6 +132,12 @@ export namespace ESLintClient {
 
 		// A map of documents synced to the server
 		const syncedDocuments: Map<string, TextDocument> = new Map();
+		const fileEventWatchers = [
+			Workspace.createFileSystemWatcher('**/.eslintr{c.js,c.cjs,c.yaml,c.yml,c,c.json}'),
+			Workspace.createFileSystemWatcher('**/eslint.config.{js,mjs,cjs,ts,mts,cts}'),
+			Workspace.createFileSystemWatcher('**/.eslintignore'),
+			Workspace.createFileSystemWatcher('**/package.json')
+		];
 		// The actual ESLint client
 		const client: LanguageClient = new LanguageClient('ESLint', createServerOptions(context.extensionUri), createClientOptions());
 
@@ -150,7 +156,7 @@ export namespace ESLintClient {
 
 		// The client's status bar item.
 		const languageStatus: LanguageStatusItem = Languages.createLanguageStatusItem('eslint.languageStatusItem', []);
-		const disposables: Disposable[] = [languageStatus];
+		const disposables: Disposable[] = [languageStatus, ...fileEventWatchers];
 		let serverRunning: boolean | undefined;
 
 		const starting = 'ESLint server is starting.';
@@ -414,9 +420,14 @@ export namespace ESLintClient {
 			}
 			const cwd = getCurrentServerWorkingDirectory();
 			const debugArgv = ['--nolazy', '--inspect=6011'];
+			if (runtime === undefined || runtime.length === 0) {
+				env = env || {};
+				env.ELECTRON_RUN_AS_NODE = '1';
+				env.ELECTRON_NO_ASAR = '1';
+			}
 			const result: ServerOptions = {
-				run: { module: serverModule, transport: TransportKind.ipc, runtime, options: { execArgv, cwd, env } },
-				debug: { module: serverModule, transport: TransportKind.ipc, runtime, options: { execArgv: execArgv !== undefined ? execArgv.concat(debugArgv) : debugArgv, cwd, env } }
+				run: { module: serverModule, transport: TransportKind.ipc, runtime: runtime || process.execPath, options: { execArgv, cwd, env } },
+				debug: { module: serverModule, transport: TransportKind.ipc, runtime: runtime || process.execPath, options: { execArgv: execArgv !== undefined ? execArgv.concat(debugArgv) : debugArgv, cwd, env } }
 			};
 			return result;
 		}
@@ -434,17 +445,13 @@ export namespace ESLintClient {
 			const clientOptions: LanguageClientOptions = {
 				documentSelector: [{ scheme: 'file' }, { scheme: 'untitled' }],
 				revealOutputChannelOn: RevealOutputChannelOn.Never,
+				outputChannel,
 				stdioOptions: createEslintStdioOptions(),
 				initializationOptions: {
 				},
 				progressOnInitialization: true,
 				synchronize: {
-					fileEvents: [
-						Workspace.createFileSystemWatcher('**/.eslintr{c.js,c.cjs,c.yaml,c.yml,c,c.json}'),
-						Workspace.createFileSystemWatcher('**/eslint.config.{js,mjs,cjs,ts,mts,cts}'),
-						Workspace.createFileSystemWatcher('**/.eslintignore'),
-						Workspace.createFileSystemWatcher('**/package.json')
-					]
+					fileEvents: fileEventWatchers
 				},
 				initializationFailedHandler: (error) => {
 					client.error('Server initialization failed.', error);

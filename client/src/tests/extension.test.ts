@@ -10,20 +10,39 @@ import { runInNewContext } from 'node:vm';
 
 import type { ExtensionContext } from 'vscode';
 
-function activateExtension(state: string) {
+function activateExtension(state: string, rejectDispose = false, startError?: Error) {
 	const calls: string[] = [];
+	const loggedErrors: unknown[] = [];
 	const commands = new Map<string, () => Promise<void>>();
 	const disposable = { dispose: () => undefined };
-	const client = {
-		state,
-		start: async () => { calls.push('start'); },
+	const createClient = (clientState: string, shouldFailStart = false) => ({
+		state: clientState,
+		start: async () => {
+			calls.push('start');
+			if (shouldFailStart) {
+				throw startError;
+			}
+		},
 		restart: async () => { calls.push('restart'); },
-		dispose: async () => { calls.push('dispose'); },
+		dispose: async () => {
+			calls.push('dispose');
+			if (rejectDispose) {
+				throw new Error('dispose failed');
+			}
+		},
 		info: (message: string) => { calls.push(message); },
-		error: () => { assert.fail('Unexpected client error'); }
-	};
+		error: (message: string, error?: unknown) => {
+			calls.push(message);
+			loggedErrors.push(error);
+		}
+	});
+	let client = createClient(state);
+	let firstClient = true;
 	const modules: Record<string, unknown> = {
 		vscode: {
+			window: {
+				createOutputChannel: () => disposable
+			},
 			workspace: {
 				textDocuments: [{}],
 				onDidOpenTextDocument: () => disposable,
@@ -49,6 +68,11 @@ function activateExtension(state: string) {
 			ESLintClient: {
 				create: () => {
 					calls.push('create');
+					if (firstClient) {
+						firstClient = false;
+					} else {
+						client = createClient('running', startError !== undefined);
+					}
 					return [client, () => undefined, { dispose: () => { calls.push('dispose registrations'); } }];
 				}
 			}
@@ -61,20 +85,34 @@ function activateExtension(state: string) {
 	});
 	exports.activate({ subscriptions: [] } as unknown as ExtensionContext);
 	calls.length = 0;
-	return { calls, restart: commands.get('eslint.restart')! };
+	return { calls, loggedErrors, restart: commands.get('eslint.restart')! };
 }
 
 void describe('Restart ESLint Server', () => {
-	void it('starts the client when the server is stopped', async () => {
+	void it('restarts the client when the server is stopped', async () => {
 		const { calls, restart } = activateExtension('stopped');
 		await restart();
-		assert.deepStrictEqual(calls, ['start', 'ESLint server restarted.']);
+		assert.deepStrictEqual(calls, ['restart', 'ESLint server restarted.']);
 	});
 
 	void it('disposes client registrations before recreating a failed client', async () => {
-		const { calls, restart } = activateExtension('failed');
+		const { calls, restart } = activateExtension('failed', true);
 		await restart();
 		assert.deepStrictEqual(calls, ['dispose', 'dispose registrations', 'create', 'start', 'ESLint server restarted.']);
+	});
+
+	void it('does not replace a failed client more than once for concurrent restarts', async () => {
+		const { calls, restart } = activateExtension('failed', true);
+		await Promise.all([restart(), restart()]);
+		assert.deepStrictEqual(calls, ['dispose', 'dispose', 'dispose registrations', 'create', 'start', 'ESLint server restarted.']);
+	});
+
+	void it('logs the original error when the replacement client fails to start', async () => {
+		const originalError = new Error('original spawn error');
+		const { calls, loggedErrors, restart } = activateExtension('failed', true, originalError);
+		await restart();
+		assert.deepStrictEqual(calls, ['dispose', 'dispose registrations', 'create', 'start', 'Starting the server failed.']);
+		assert.deepStrictEqual(loggedErrors, [originalError]);
 	});
 
 	void it('restarts an existing running server', async () => {

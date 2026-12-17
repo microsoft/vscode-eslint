@@ -139,7 +139,9 @@ function realActivate(context: ExtensionContext): void {
 		onActivateCommands = undefined;
 	}
 
-	[client, acknowledgePerformanceStatus, clientDisposables] = ESLintClient.create(context, validator);
+	const outputChannel = Window.createOutputChannel('ESLint', { log: true });
+	context.subscriptions.push(outputChannel);
+	[client, acknowledgePerformanceStatus, clientDisposables] = ESLintClient.create(context, validator, outputChannel);
 
 	context.subscriptions.push(
 		Commands.registerCommand('eslint.showOutputChannel', async () => {
@@ -156,9 +158,13 @@ function realActivate(context: ExtensionContext): void {
 			// If the previous start failed, we need to create a new client to pick up
 			// a potentially updated environment (e.g., PATH changes from direnv).
 			if (client.state === State.StartFailed) {
-				await client.dispose();
+				const failedClient = client;
+				await failedClient.dispose().catch(() => undefined);
+				if (client !== failedClient) {
+					return;
+				}
 				clientDisposables.dispose();
-				[client, acknowledgePerformanceStatus, clientDisposables] = ESLintClient.create(context, validator);
+				[client, acknowledgePerformanceStatus, clientDisposables] = ESLintClient.create(context, validator, outputChannel);
 				return client.start().then(() => {
 					client.info('ESLint server restarted.');
 				}).catch((error) => {
@@ -169,8 +175,7 @@ function realActivate(context: ExtensionContext): void {
 					}
 				});
 			} else {
-				const restart = client.state === State.Stopped ? client.start() : client.restart();
-				return restart.then(() => {
+				return client.restart().then(() => {
 					client.info('ESLint server restarted.');
 				}).catch((error) => client.error(`Restarting client failed`, error, 'force'));
 			}
