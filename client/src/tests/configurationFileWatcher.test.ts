@@ -159,6 +159,32 @@ void describe('Additional configuration file watchers', () => {
 		assert.strictEqual(test.watchers.length, 1);
 	});
 
+	void it('waits for an active restart on disposal and does not run queued changes', async (context) => {
+		context.mock.timers.enable({ apis: ['setTimeout'] });
+		const test = createWorkspace({ global: ['rules.mjs'] });
+		let complete!: () => void;
+		let restarts = 0;
+		const watcher = new ConfigurationFileWatcher(test.workspace, () => {
+			restarts++;
+			return new Promise<void>(resolve => { complete = resolve; });
+		}, () => {});
+		context.after(() => watcher.dispose());
+		test.watchers[0].change.fire({} as Uri);
+		context.mock.timers.tick(250);
+		test.watchers[0].change.fire({} as Uri);
+		watcher.dispose();
+
+		let stopped = false;
+		const shutdown = watcher.waitForRestart().then(() => { stopped = true; });
+		await Promise.resolve();
+		assert.strictEqual(stopped, false);
+		complete();
+		await shutdown;
+		context.mock.timers.tick(500);
+		assert.strictEqual(stopped, true);
+		assert.strictEqual(restarts, 1);
+	});
+
 	void it('reports restart failures and can restart again', async (context) => {
 		context.mock.timers.enable({ apis: ['setTimeout'] });
 		const test = createWorkspace({ global: ['rules.mjs'] });

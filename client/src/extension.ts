@@ -198,11 +198,13 @@ function realActivate(context: ExtensionContext): void {
 	});
 }
 
-export function deactivate(): Promise<void> {
+export async function deactivate(): Promise<void> {
 	configurationFileWatcher?.dispose();
 	if (onActivateCommands !== undefined) {
 		onActivateCommands.forEach(command => command.dispose());
 	}
 	taskProvider.dispose();
-	return client !== undefined ? client.stop() : Promise.resolve();
+	// A watched-file restart may still be stopping the server. Let it finish before the final stop.
+	await configurationFileWatcher?.waitForRestart();
+	await client?.stop();
 }

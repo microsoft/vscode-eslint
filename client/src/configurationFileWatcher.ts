@@ -21,6 +21,7 @@ export class ConfigurationFileWatcher implements Disposable {
 	private watchers: Disposable[] = [];
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private restarting = false;
+	private activeRestart: Promise<void> | undefined;
 	private pending = false;
 	private disposed = false;
 
@@ -76,7 +77,9 @@ export class ConfigurationFileWatcher implements Disposable {
 		}
 		this.timer = setTimeout(() => {
 			this.timer = undefined;
-			void this.restartServer();
+			if (!this.disposed && !this.restarting) {
+				this.activeRestart = this.restartServer();
+			}
 		}, 250);
 	}
 
@@ -98,11 +101,17 @@ export class ConfigurationFileWatcher implements Disposable {
 		}
 	}
 
+	/** Wait for a restart that was in progress when the watcher was disposed. */
+	public async waitForRestart(): Promise<void> {
+		await this.activeRestart;
+	}
+
 	public dispose(): void {
 		if (this.disposed) {
 			return;
 		}
 		this.disposed = true;
+		this.pending = false;
 		if (this.timer !== undefined) {
 			clearTimeout(this.timer);
 		}
