@@ -15,13 +15,17 @@ interface Location {
 }
 
 interface Problem {
+	readonly source?: string;
 	readonly range: { readonly start: Location };
 }
 
 export class ChangedProblemNavigator {
 	private readonly visits = new WeakMap<object, { problems: readonly Problem[]; index: number }>();
 
-	public next<T extends Problem>(document: object, problems: readonly T[], cursor: Location): T | undefined {
+	public next<T extends Problem>(document: object, diagnostics: readonly T[], lines: ReadonlySet<number>, cursor: Location): T | undefined {
+		const problems = diagnostics
+			.filter(problem => problem.source === 'eslint' && lines.has(problem.range.start.line))
+			.sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
 		const previous = this.visits.get(document);
 		if (problems.length === 0) {
 			this.visits.delete(document);

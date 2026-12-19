@@ -382,10 +382,8 @@ export namespace ESLintClient {
 					if (editor !== Window.activeTextEditor || document.version !== version) {
 						return;
 					}
-					const problems = (client.diagnostics?.get(uri) ?? [])
-						.filter(problem => lines.has(problem.range.start.line))
-						.sort((a, b) => a.range.start.compareTo(b.range.start));
-					const next = changedProblems.next(document, problems, editor.selection.active);
+					// The language client's push collection excludes the server's pull diagnostics.
+					const next = changedProblems.next(document, Languages.getDiagnostics(uri), lines, editor.selection.active);
 					if (!next) {
 						void Window.setStatusBarMessage('ESLint: No problems on changed lines.', 3000);
 						return;

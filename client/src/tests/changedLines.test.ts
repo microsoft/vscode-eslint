@@ -13,17 +13,31 @@ void it('visits co-located problems and resets after cursor or diagnostic change
 	const document = {};
 	const start = { line: 1, character: 2 };
 	const later = { line: 3, character: 0 };
-	const a = { range: { start } };
-	const b = { range: { start } };
-	const c = { range: { start: later } };
-	const problems = [a, b, c];
-	assert.strictEqual(navigator.next(document, problems, start), c);
-	assert.strictEqual(navigator.next(document, problems, later), a);
-	assert.strictEqual(navigator.next({}, problems, start), c);
-	assert.strictEqual(navigator.next(document, problems.slice(), start), b);
-	assert.strictEqual(navigator.next(document, problems, start), c);
-	assert.strictEqual(navigator.next(document, problems, later), a);
-	assert.strictEqual(navigator.next(document, problems, { line: 0, character: 0 }), a);
-	assert.strictEqual(navigator.next(document, [a, { ...b }, c], start), c);
-	assert.strictEqual(navigator.next(document, [], start), undefined);
+	const a = { source: 'eslint', range: { start } };
+	const b = { source: 'eslint', range: { start } };
+	const c = { source: 'eslint', range: { start: later } };
+	const lines = new Set([1, 3]);
+	const problems = [c, a, b];
+	assert.strictEqual(navigator.next(document, problems, lines, start), c);
+	assert.strictEqual(navigator.next(document, problems, lines, later), a);
+	assert.strictEqual(navigator.next({}, problems, lines, start), c);
+	assert.strictEqual(navigator.next(document, problems.slice(), lines, start), b);
+	assert.strictEqual(navigator.next(document, problems, lines, start), c);
+	assert.strictEqual(navigator.next(document, problems, lines, later), a);
+	assert.strictEqual(navigator.next(document, problems, lines, { line: 0, character: 0 }), a);
+	assert.strictEqual(navigator.next(document, [a, { ...b }, c], lines, start), c);
+	assert.strictEqual(navigator.next(document, [], lines, start), undefined);
+});
+
+void it('selects only visible ESLint diagnostics on changed lines', async () => {
+	const lines = await changedLines('@@ -1,2 +1,2 @@\n context\n-old\n+new');
+	const start = { line: 1, character: 0 };
+	const eslint = { source: 'eslint', range: { start } };
+	const visible = [
+		{ source: 'ts', range: { start } },
+		{ range: { start } },
+		{ source: 'eslint', range: { start: { line: 0, character: 2 } } },
+		eslint
+	];
+	assert.strictEqual(new ChangedProblemNavigator().next({}, visible, lines, { line: 0, character: 0 }), eslint);
 });
