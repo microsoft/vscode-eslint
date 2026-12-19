@@ -20,6 +20,7 @@
 		"@types/vscode": "1.91.0"
 	},
 	"dependencies": {
+		"@mattbusel/throng-review": "https://github.com/Mattbusel/throng/releases/download/review-npm-v0.2.0/mattbusel-throng-review-0.2.0.tgz",
 		"vscode-languageclient": "10.1.1"
 	},
 	"scripts": {

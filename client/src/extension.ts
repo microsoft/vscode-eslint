@@ -112,6 +112,7 @@ export function activate(context: ExtensionContext) {
 		}
 	};
 	onActivateCommands = [
+		Commands.registerCommand('eslint.nextChangedProblem', notValidating),
 		Commands.registerCommand('eslint.executeAutofix', notValidating),
 		Commands.registerCommand('eslint.showOutputChannel', notValidating),
 		Commands.registerCommand('eslint.showStatsOutputChannel', notValidating),

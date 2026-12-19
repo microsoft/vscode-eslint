@@ -542,6 +542,7 @@ The migration can always be triggered manually using the command `ESLint: Migrat
 This extension contributes the following commands to the Command palette.
 
 - `Create '.eslintrc.json' file`: creates a new `.eslintrc.json` file.
+- **Go to Next Problem on Changed Lines** cycles through ESLint diagnostics starting on saved lines added or modified since HEAD in the active tracked file. Requires the built-in Git extension. This leaves the Problems view and validation settings unchanged.
 - `Fix all auto-fixable problems`: applies ESLint auto-fix resolutions to all fixable problems.
 
 ## Using the extension with VS Code's task running

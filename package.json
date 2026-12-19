@@ -623,6 +623,12 @@
 		},
 		"commands": [
 			{
+				"title": "Go to Next Problem on Changed Lines",
+				"category": "ESLint",
+				"command": "eslint.nextChangedProblem",
+				"enablement": "resourceScheme == file"
+			},
+			{
 				"title": "Fix all auto-fixable Problems",
 				"category": "ESLint",
 				"command": "eslint.executeAutofix"
