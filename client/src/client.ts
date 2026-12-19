@@ -5,10 +5,11 @@
  * ------------------------------------------------------------------------------------------ */
 
 import { StatsNotification, StatsParams } from './shared/customMessages';
+import { changedLines, ChangedProblemNavigator } from './changedLines';
 import * as path from 'path';
 
 import {
-	workspace as Workspace, window as Window, languages as Languages, Uri, TextDocument, CodeActionContext, Diagnostic,
+	extensions, Selection, workspace as Workspace, window as Window, languages as Languages, Uri, TextDocument, CodeActionContext, Diagnostic,
 	Command, CodeAction, MessageItem, ConfigurationTarget, env as Env, CodeActionKind, WorkspaceConfiguration, NotebookCell, commands,
 	ExtensionContext, LanguageStatusItem, LanguageStatusSeverity, DocumentFilter as VDocumentFilter, OutputChannel
 } from 'vscode';
@@ -345,6 +346,7 @@ export namespace ESLintClient {
 			updateStatusBar(undefined);
 		});
 
+		const changedProblems = new ChangedProblemNavigator();
 		context.subscriptions.push(
 			Window.onDidChangeActiveTextEditor(() => {
 				updateStatusBar(undefined);
@@ -354,6 +356,44 @@ export namespace ESLintClient {
 				documentStatus.delete(uri);
 				updateLanguageStatusSelector();
 				updateStatusBar(undefined);
+			}),
+			commands.registerCommand('eslint.nextChangedProblem', async () => {
+				const editor = Window.activeTextEditor;
+				if (!editor || editor.document.uri.scheme !== 'file') {
+					return;
+				}
+				const { document } = editor;
+				if (document.isDirty) {
+					void Window.showInformationMessage('Save the file before navigating changed lines.');
+					return;
+				}
+				const { uri, version } = document;
+				interface GitExtension {
+					getAPI(version: 1): { getRepository(resource: Uri): { diffWithHEAD(path: string): Promise<string> } | null };
+				}
+				try {
+					const git = await extensions.getExtension<GitExtension>('vscode.git')?.activate();
+					const repository = git?.getAPI(1).getRepository(uri);
+					if (!repository) {
+						void Window.showInformationMessage('ESLint needs a Git repository to find changed lines.');
+						return;
+					}
+					const lines = await changedLines(await repository.diffWithHEAD(uri.fsPath));
+					if (editor !== Window.activeTextEditor || document.version !== version) {
+						return;
+					}
+					// The language client's push collection excludes the server's pull diagnostics.
+					const next = changedProblems.next(document, Languages.getDiagnostics(uri), lines, editor.selection.active);
+					if (!next) {
+						void Window.setStatusBarMessage('ESLint: No problems on changed lines.', 3000);
+						return;
+					}
+					editor.selection = new Selection(next.range.start, next.range.start);
+					editor.revealRange(next.range);
+					void Window.setStatusBarMessage(next.message, 5000);
+				} catch {
+					void Window.showWarningMessage('ESLint could not compare this file with Git HEAD.');
+				}
 			}),
 			commands.registerCommand('eslint.executeAutofix', async () => {
 				const textEditor = Window.activeTextEditor;
