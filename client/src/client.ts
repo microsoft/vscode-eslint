@@ -5,7 +5,7 @@
  * ------------------------------------------------------------------------------------------ */
 
 import { StatsNotification, StatsParams } from './shared/customMessages';
-import { changedLines } from './changedLines';
+import { changedLines, ChangedProblemNavigator } from './changedLines';
 import * as path from 'path';
 
 import {
@@ -346,6 +346,7 @@ export namespace ESLintClient {
 			updateStatusBar(undefined);
 		});
 
+		const changedProblems = new ChangedProblemNavigator();
 		context.subscriptions.push(
 			Window.onDidChangeActiveTextEditor(() => {
 				updateStatusBar(undefined);
@@ -384,7 +385,7 @@ export namespace ESLintClient {
 					const problems = (client.diagnostics?.get(uri) ?? [])
 						.filter(problem => lines.has(problem.range.start.line))
 						.sort((a, b) => a.range.start.compareTo(b.range.start));
-					const next = problems.find(problem => problem.range.start.isAfter(editor.selection.active)) ?? problems[0];
+					const next = changedProblems.next(document, problems, editor.selection.active);
 					if (!next) {
 						void Window.setStatusBarMessage('ESLint: No problems on changed lines.', 3000);
 						return;
