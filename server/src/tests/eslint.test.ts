@@ -4,6 +4,7 @@
  * ------------------------------------------------------------------------------------------ */
 
 import * as assert from 'node:assert';
+import * as path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -66,5 +67,25 @@ void describe('ESLint settings', () => {
 		assert.strictEqual(settings.validate, Validate.off);
 		assert.strictEqual(settings.packageManager, 'npm');
 		assert.strictEqual(settings.workingDirectory, undefined);
+	});
+});
+
+void describe('ESLint working directory', () => {
+	void it('keeps the separator of a file system root when passing the cwd to ESLint', async () => {
+		const root = path.parse(process.cwd()).root;
+		const cwds: (string | undefined)[] = [];
+		class TestESLint {
+			constructor(options: { cwd?: string }) {
+				cwds.push(options.cwd);
+			}
+		}
+		for (const directory of [root, path.join(root, 'workspace') + path.sep]) {
+			await ESLint.withClass(async () => undefined, {
+				options: {},
+				library: { ESLint: TestESLint, CLIEngine: undefined },
+				workingDirectory: { directory, '!cwd': true }
+			} as any);
+		}
+		assert.deepStrictEqual(cwds, [root, path.join(root, 'workspace')]);
 	});
 });
